@@ -3,7 +3,8 @@ use crate::SWIFT_PACKAGE_UNIFFY_VERSION;
 use super::{CliArgs, SwiftPackageConfiguration};
 use anyhow::{Context, Result, anyhow, bail};
 use camino_fs::Utf8PathBuf;
-use cargo_metadata::{Metadata, MetadataCommand, Package, TargetKind};
+use cargo_metadata::{Metadata, MetadataCommand, Package, Target, TargetKind};
+use std::collections::HashMap;
 use xcframework::{Configuration as XCMainConfig, XCFrameworkConfiguration};
 
 #[derive(Debug)]
@@ -19,6 +20,8 @@ pub struct Configuration {
     pub target_dir: Utf8PathBuf,
     pub framework_build_dir: Utf8PathBuf,
     pub bindings_build_dir: Utf8PathBuf,
+    /// The package directory of each library crate, including dependencies
+    pub crate_roots: HashMap<String, Utf8PathBuf>,
 }
 
 impl Configuration {
@@ -59,6 +62,9 @@ impl Configuration {
                 Cargo.toml section [package.metadata.swift-package]",
         )?;
         let target_name = find_target_name(&package)?;
+        let mut crate_roots = crate_roots(&metadata);
+        // another package can have a library of the same name
+        crate_roots.insert(target_name.clone(), package_dir.to_path_buf());
         let build_dir = target_dir.join(format!("lib{target_name}"));
         let framework_build_dir = build_dir.join(format!("{}.package", sp_conf.package_name));
         let bindings_build_dir = build_dir.join("bindings");
@@ -78,6 +84,7 @@ impl Configuration {
             manifest_dir,
             framework_build_dir,
             bindings_build_dir,
+            crate_roots,
             target_name,
             target_dir,
         })
@@ -89,6 +96,25 @@ impl Configuration {
             .join(profile)
             .join(format!("lib{}.dylib", self.target_name))
     }
+}
+
+fn is_library(target: &Target) -> bool {
+    target.is_lib()
+        || target.is_rlib()
+        || target.is_dylib()
+        || target.is_cdylib()
+        || target.is_staticlib()
+}
+
+fn crate_roots(metadata: &Metadata) -> HashMap<String, Utf8PathBuf> {
+    let mut roots = HashMap::new();
+    for package in &metadata.packages {
+        let lib = package.targets.iter().find(|t| is_library(t));
+        if let (Some(lib), Some(dir)) = (lib, package.manifest_path.parent()) {
+            roots.insert(lib.name.clone(), dir.to_path_buf());
+        }
+    }
+    roots
 }
 
 fn find_target_name(package: &Package) -> Result<String> {

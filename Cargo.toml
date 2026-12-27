@@ -1,6 +1,6 @@
 [package]
 name = "swift-package"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/human-solutions/swift-package"
@@ -19,7 +19,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 simplelog = "0.12"
 time = "0.3"
-uniffi_bindgen = "0.32"
+# the default feature runs `cargo metadata` in the current directory
+uniffi_bindgen = { version = "0.33", default-features = false }
 xcframework = "0.2"
 # xcframework = { path = "../xcframework" }
 xflags = "0.3"
